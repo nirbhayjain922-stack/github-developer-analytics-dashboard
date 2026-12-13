@@ -46,7 +46,7 @@ export default function Login() {
     <AuthLayout
       eyebrow="Welcome back"
       title="Log in"
-      subtitle="Use your email and password. No OTP is required."
+      subtitle="Use your email and password."
       footer={
         <p className="text-github-muted">
           New here?{" "}

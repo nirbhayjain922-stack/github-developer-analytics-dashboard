@@ -7,11 +7,11 @@ import { getRepositories } from "../services/githubApi";
  */
 export function useGithubRepositories(username) {
   return useQuery({
-    queryKey: ["githubRepositories", username],
+    queryKey: ["githubRepositories", username?.toLowerCase()],
     queryFn: ({ signal }) => getRepositories(username, { signal }),
     enabled: Boolean(username),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: false,
   });
 }

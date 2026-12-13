@@ -10,11 +10,11 @@ import { getUser } from "../services/githubApi";
  */
 export function useGithubUser(username) {
   return useQuery({
-    queryKey: ["githubUser", username],
+    queryKey: ["githubUser", username?.toLowerCase()],
     queryFn: ({ signal }) => getUser(username, { signal }),
     enabled: Boolean(username),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: false,
   });
 }

@@ -152,10 +152,7 @@ export function calculateAnalytics(repositories = []) {
   };
 }
 
-/**
- * Groups public events by calendar date. This is real GitHub event activity,
- * not a contribution calendar (which the unauthenticated REST API does not expose).
- */
+
 export function calculateActivityByDate(events = []) {
   const counts = events.reduce((accumulator, event) => {
     if (!event?.created_at) {

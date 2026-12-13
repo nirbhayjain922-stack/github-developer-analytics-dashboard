@@ -5,10 +5,10 @@ export function useGithubRateLimit() {
   return useQuery({
     queryKey: ["githubRateLimit"],
     queryFn: ({ signal }) => getRateLimit({ signal }),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 10_000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: 0,
-    refetchOnMount: false,
+    refetchInterval: 30_000,
   });
 }

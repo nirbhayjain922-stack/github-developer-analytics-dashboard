@@ -1,17 +1,33 @@
-import { useQuery } from "@tanstack/react-query";
-import { compareDevelopers } from "../services/githubApi";
+import { useMemo } from "react";
+import { useGithubRepositories } from "./useGithubRepositories";
+import { useGithubUser } from "./useGithubUser";
 
-/**
- * Loads two developers in parallel through compareDevelopers(), which uses
- * Promise.all so neither user waits for the other to finish first.
- */
 export function useGithubCompare(username1, username2) {
-  return useQuery({
-    queryKey: ["githubCompare", username1, username2],
-    queryFn: ({ signal }) => compareDevelopers(username1, username2, { signal }),
-    enabled: Boolean(username1 && username2),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    retry: 1,
-  });
+  const firstUser = useGithubUser(username1);
+  const firstRepos = useGithubRepositories(username1);
+  const secondUser = useGithubUser(username2);
+  const secondRepos = useGithubRepositories(username2);
+  const queries = [firstUser, firstRepos, secondUser, secondRepos];
+
+  const data = useMemo(() => {
+    if (!firstUser.data || !firstRepos.data || !secondUser.data || !secondRepos.data) {
+      return undefined;
+    }
+
+    return {
+      first: { user: firstUser.data, repositories: firstRepos.data },
+      second: { user: secondUser.data, repositories: secondRepos.data },
+    };
+  }, [firstUser.data, firstRepos.data, secondUser.data, secondRepos.data]);
+
+  const failed = queries.filter((query) => query.isError);
+
+  return {
+    data,
+    error: failed[0]?.error,
+    isError: failed.length > 0,
+    isLoading: queries.some((query) => query.isLoading),
+    isFetching: queries.some((query) => query.isFetching),
+    refetch: () => Promise.all(failed.map((query) => query.refetch({ cancelRefetch: false }))),
+  };
 }

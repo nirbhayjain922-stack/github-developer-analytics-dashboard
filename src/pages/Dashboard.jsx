@@ -11,6 +11,7 @@ import LanguageChart from "../components/LanguageChart";
 import Loading, { ProfileSkeleton, StatsSkeleton } from "../components/Loading";
 import PopularReposChart from "../components/PopularReposChart";
 import ProfileCard from "../components/ProfileCard";
+import ProfileAnalyzer from "../components/ProfileAnalyzer";
 import RateLimitCard from "../components/RateLimitCard";
 import RecentReposList from "../components/RecentReposList";
 import RepositoryTable from "../components/RepositoryTable";
@@ -74,12 +75,12 @@ export default function Dashboard() {
         <ExportPdfButton
           targetRef={reportRef}
           filename={`${decodedUsername || "github"}-analytics.pdf`}
-          disabled={!userQuery.data}
+          disabled={!userQuery.data || repoQuery.isLoading || analyticsQuery.isLoadingEvents}
           label="Export PDF"
         />
         </div>
       </section>
-      <nav aria-label="Dashboard sections" className="mb-5 flex gap-2 overflow-x-auto pb-2 text-sm">{[["overview","Overview"],["repositories","Repositories"],["activity","Activity"]].map(([id,label])=><a key={id} href={`#${id}`} className="shrink-0 rounded-full border border-github-border px-3 py-2 text-github-muted hover:border-github-link hover:text-white">{label}</a>)}</nav>
+      <nav aria-label="Dashboard sections" className="mb-5 flex gap-2 overflow-x-auto pb-2 text-sm">{[["score","Profile analyzer"],["overview","Overview"],["repositories","Repositories"],["activity","Activity"]].map(([id,label])=><a key={id} href={`#${id}`} className="shrink-0 rounded-full border border-github-border px-3 py-2 text-github-muted hover:border-github-link hover:text-white">{label}</a>)}</nav>
       <div className="mb-6 max-w-xl">
         <SearchBar initialValue={decodedUsername} isBusy={isBusy} />
       </div>
@@ -125,6 +126,16 @@ export default function Dashboard() {
           </div>
         )}
 
+        {decodedUsername && (userQuery.isLoading || userQuery.data) && (
+          <ProfileAnalyzer
+            key={`score-${decodedUsername}`}
+            loading={userQuery.isLoading || repoQuery.isLoading || analyticsQuery.isLoadingEvents}
+            repositories={repoQuery.data}
+            events={analyticsQuery.isErrorEvents ? undefined : analyticsQuery.events}
+            partial={isPartial}
+            cached={showCachedRepos || showCachedUser}
+          />
+        )}
         {decodedUsername && userQuery.isLoading && <StatsSkeleton />}
 
         {decodedUsername && userQuery.data && (
@@ -224,7 +235,7 @@ export default function Dashboard() {
             <ActivityChart
               activity={analyticsQuery.activity}
               isLoading={analyticsQuery.isLoadingEvents}
-              isError={analyticsQuery.isErrorEvents}
+              error={analyticsQuery.eventsError} isError={analyticsQuery.isErrorEvents}
               onRetry={() => analyticsQuery.refetchEvents()}
             />
             <EventTypeChart events={analyticsQuery.events} />
@@ -238,7 +249,7 @@ export default function Dashboard() {
           </section>
         )}
 
-        {decodedUsername && <ActivityTimeline events={analyticsQuery.events} isLoading={analyticsQuery.isLoadingEvents} isError={analyticsQuery.isErrorEvents} onRetry={() => analyticsQuery.refetchEvents()} />}
+        {decodedUsername && <ActivityTimeline events={analyticsQuery.events} isLoading={analyticsQuery.isLoadingEvents} error={analyticsQuery.eventsError} isError={analyticsQuery.isErrorEvents} onRetry={() => analyticsQuery.refetchEvents()} />}
 
         {decodedUsername && repoQuery.data && (
           <RepositoryTable

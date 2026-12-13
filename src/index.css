@@ -120,3 +120,10 @@
   }
 }
 
+
+@media (prefers-reduced-motion: no-preference) {
+  .score-ring { animation: draw-score 950ms ease-out; }
+  .score-fill { animation: fill-score 750ms ease-out; }
+  @keyframes draw-score { from { stroke-dashoffset: 100; } }
+  @keyframes fill-score { from { transform: scaleX(0); } }
+}

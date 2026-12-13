@@ -80,9 +80,9 @@ src/
 
 All HTTP calls live in `src/services/githubApi.js`. That file creates one Axios instance:
 
-- `baseURL`: `https://api.github.com`
+- `baseURL`: `/api/github`
 - GitHub JSON accept header
-- public, unauthenticated API requests (no GitHub credential is included in the browser)
+- public data via the authenticated backend proxy
 
 UI components never import Axios. They call custom hooks, and those hooks call the service functions.
 
@@ -95,7 +95,7 @@ UI components never import Axios. They call custom hooks, and those hooks call t
 | Public events | GET | `/users/{username}/events/public` |
 | Rate limit | GET | `/rate_limit` |
 
-Repository results are paginated (100 per page, up to 5 pages). Pagination is sequential because later pages depend on whether the previous page was full. Independent resources (profile + repositories, or two developers) use `Promise.all`.
+Repository results are paginated (100 per page, up to 5 pages). Pagination is sequential because later pages depend on whether the previous page was full. Profile and repository queries run in parallel and share cached results between Dashboard and Compare.
 
 ## Axios
 
@@ -134,7 +134,7 @@ Flow for the same username:
 1. First visit: React → query function → Axios → GitHub API → cache
 2. Second visit within `staleTime` (5 minutes): React → cache
 
-`staleTime` means the data is treated as fresh, so GitHub is not contacted again. `gcTime` keeps unused cache entries around for 30 minutes. That is why analyzing `octocat`, leaving, and coming back feels instant and spends fewer of the 60 unauthenticated requests.
+`staleTime` means the data is treated as fresh, so GitHub is not contacted again. `gcTime` keeps unused cache entries around for 30 minutes. That is why analyzing `octocat`, leaving, and coming back feels instant and spends fewer of the authenticated request quota.
 
 If a later request fails but cache still exists, the UI can keep showing the last good payload and add `Showing cached data.`
 
@@ -156,11 +156,11 @@ const [user, repositories] = await Promise.all([
 ]);
 ```
 
-Compare uses the same idea for two usernames. Pagination does **not** use `Promise.all`, because you only know whether page 2 is needed after page 1 returns.
+Compare runs independent TanStack queries for each username and reuses any fresh Dashboard results. Pagination does **not** use `Promise.all`, because you only know whether page 2 is needed after page 1 returns.
 
 ## Rate Limit Handling
 
-Unauthenticated GitHub REST access is typically 60 requests per hour per IP. The dashboard:
+GitHub typically allows 5,000 core REST requests per hour for a personal access token. The dashboard:
 
 - reads `GET /rate_limit` and shows Limit / Used / Remaining
 - maps HTTP 403 to a clear rate-limit message
@@ -191,7 +191,7 @@ Language percents are `count / total repositories`, not guessed values.
 
 ## API Limitations
 
-The unauthenticated GitHub REST API does **not** expose the contribution calendar used on github.com profile pages. This app therefore:
+The GitHub REST API does **not** expose the contribution calendar used on github.com profile pages. This app therefore:
 
 - never invents commit or contribution counts
 - charts recent **public events** instead
@@ -199,23 +199,29 @@ The unauthenticated GitHub REST API does **not** expose the contribution calenda
 
 Public events are also incomplete (privacy, pagination, and delay). They are still real API data.
 
-This frontend does not accept GitHub tokens. Vite exposes `VITE_*` values in the browser bundle; any authenticated GitHub access would need a server-side proxy with credentials stored on the server.
+The backend sends the GitHub token in an Authorization Bearer header. Keep the token in `server/.env`. Vite exposes `VITE_*` values in the browser bundle.
 
 ## Installation
 
-```bash
-npm install
+Use Node.js 20.19 or newer. From the project root in Windows PowerShell:
+
+```powershell
+npm.cmd ci
+npm.cmd --prefix server ci
 ```
 
-No `.env` file or GitHub token is required for public profile data.
+Set `GITHUB_TOKEN` in `server/.env` using `server/.env.example` as a reference.
 
 ## Run
 
-```bash
-npm run dev
+From the project root, start each command in its own terminal:
+
+```powershell
+npm.cmd run dev:backend
+npm.cmd run dev
 ```
 
-Open the local URL Vite prints (usually `http://localhost:5173`).
+Open http://localhost:5173. The backend uses port 5000 by default. Set `PORT` in `server/.env` to change it and restart both processes. Vite forwards same-origin `/api/github` requests in development and preview. When deploying the built frontend, route `/api/github/*` on the same origin to the backend.
 
 ## Build
 
@@ -227,7 +233,7 @@ npm run preview
 ## Future Improvements
 
 - GitHub GraphQL for fewer round-trips and richer contribution data with authentication
-- Server-side token storage so secrets never reach the browser
+
 - Infinite repository virtualization for accounts with thousands of repos
 - Dark/light theme toggle
 - Export a developer report as PDF
@@ -235,7 +241,7 @@ npm run preview
 
 ## INTERVIEW EXPLANATION
 
-I built a GitHub Developer Analytics dashboard in React and Vite. A user types a GitHub username, React Router opens `/dashboard/:username`, and custom hooks use TanStack Query plus Axios to load real GitHub REST data. API calls live in a service file so components stay focused on UI. Independent requests run with `Promise.all` to reduce wait time, and TanStack Query caches results by username so repeat visits do not waste the 60 unauthenticated requests GitHub allows each hour. I calculate stars, forks, issues, and language percentages from the actual repository payload, chart public events with Recharts, and I do not fake a contribution heatmap because that calendar is not available on the public REST API. The compare page loads two developers in parallel and highlights the higher metric. Loading, 404, network, and rate-limit errors each have a clear message so the app never crashes on a bad username.
+I built a GitHub Developer Analytics dashboard in React and Vite. A user types a GitHub username, React Router opens `/dashboard/:username`, and custom hooks use TanStack Query plus Axios to load real GitHub REST data. API calls live in a service file so components stay focused on UI. Independent queries run in parallel, and TanStack Query caches results by username so repeat visits do not waste the authenticated request quota GitHub allows each hour. I calculate stars, forks, issues, and language percentages from the actual repository payload, chart public events with Recharts, and I do not fake a contribution heatmap because that calendar is not available on the public REST API. The compare page loads two developers in parallel and highlights the higher metric. Loading, 404, network, and rate-limit errors each have a clear message so the app never crashes on a bad username.
 
 ## Interview questions and answers
 
@@ -249,7 +255,7 @@ I built a GitHub Developer Analytics dashboard in React and Vite. A user types a
    Components should render. If GitHub URLs or headers change, you edit one service. It is also easier to test and to keep Axios out of the UI.
 
 4. **How does Axios work?**  
-   Axios sends HTTP requests and returns promises. We configure one instance with `baseURL: https://api.github.com`, then `getUser` calls `githubClient.get('/users/...')` and returns `response.data`.
+   Axios sends HTTP requests and returns promises. We configure one instance with `baseURL: /api/github`, then `getUser` calls `githubClient.get('/users/...')` and returns `response.data`.
 
 5. **How does GitHub API fetching work?**  
    Entering `octocat` navigates to `/dashboard/octocat`. Hooks run with `enabled: Boolean(username)`. The service hits `/users/octocat` and `/users/octocat/repos`, then the dashboard maps the JSON into cards and charts.
@@ -264,7 +270,7 @@ I built a GitHub Developer Analytics dashboard in React and Vite. A user types a
    Each query has a key such as `["githubUser", "octocat"]`. The first call fills the cache. Until `staleTime` expires, later components with that key receive cached data.
 
 9. **How did you handle API rate limits?**  
-   The rate-limit card reads `/rate_limit`. TanStack Query caching reduces repeat calls. This frontend uses the public unauthenticated quota.
+   The rate-limit card reads `/rate_limit`. TanStack Query caching reduces repeat calls. The card displays the core quota reported for the backend token.
 
 10. **What happens when the username does not exist?**  
     GitHub returns 404. Axios fails, the service throws `GitHub user not found.`, and `ErrorMessage` renders that text.

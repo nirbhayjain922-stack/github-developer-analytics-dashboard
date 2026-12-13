@@ -10,12 +10,12 @@ import { calculateActivityByDate, calculateAnalytics } from "../utils/dataTransf
  */
 export function useGithubAnalytics(username, repositories = []) {
   const eventsQuery = useQuery({
-    queryKey: ["githubEvents", username],
+    queryKey: ["githubEvents", username?.toLowerCase()],
     queryFn: ({ signal }) => getUserEvents(username, { signal }),
     enabled: Boolean(username),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: false,
   });
 
   const analytics = useMemo(

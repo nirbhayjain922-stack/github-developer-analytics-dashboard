@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import ErrorMessage from "../components/ErrorMessage";
 import ExportPdfButton from "../components/ExportPdfButton";
+import ScoreComparison from "../components/ScoreComparison";
 import PageButtons from "../components/PageButtons";
 import Loading from "../components/Loading";
 import { useGithubCompare } from "../hooks/useGithubCompare";
@@ -24,7 +25,7 @@ const METRICS = [
   { key: "issues", label: "Open issues (retrieved)", source: "retrieved" },
 ];
 
-function buildRow(user, repositories) {
+function buildRow(user, repositories, activity) {
   const analytics = calculateAnalytics(repositories);
 
   return {
@@ -40,6 +41,7 @@ function buildRow(user, repositories) {
     mainLanguage: analytics.languageDistribution[0]?.name || "Not available",
     accountAge: getAccountAge(user.created_at),
     issues: analytics.totalIssues,
+    activity,
     isPartial: isPartialRepositoryList(user, repositories),
   };
 }
@@ -56,17 +58,18 @@ export default function Compare() {
   const secondActivity = useGithubAnalytics(submitted.second, compareQuery.data?.second.repositories || []);
   const isBusy = compareQuery.isFetching;
 
+  const firstEventCount = firstActivity.isLoadingEvents || firstActivity.isErrorEvents ? null : firstActivity.events.length;
+  const secondEventCount = secondActivity.isLoadingEvents || secondActivity.isErrorEvents ? null : secondActivity.events.length;
   const rows = useMemo(() => {
     if (!compareQuery.data) {
       return null;
     }
 
     return {
-      left: buildRow(compareQuery.data.first.user, compareQuery.data.first.repositories),
-      right: buildRow(compareQuery.data.second.user, compareQuery.data.second.repositories),
+      left: buildRow(compareQuery.data.first.user, compareQuery.data.first.repositories, firstEventCount),
+      right: buildRow(compareQuery.data.second.user, compareQuery.data.second.repositories, secondEventCount),
     };
-  }, [compareQuery.data]);
-  if (rows) { rows.left.activity = firstActivity.events.length; rows.right.activity = secondActivity.events.length; }
+  }, [compareQuery.data, firstEventCount, secondEventCount]);
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -99,7 +102,7 @@ export default function Compare() {
         <ExportPdfButton
           targetRef={reportRef}
           filename={`${submitted.first}-vs-${submitted.second}.pdf`}
-          disabled={!rows}
+          disabled={!rows || firstActivity.isLoadingEvents || secondActivity.isLoadingEvents}
           label="Export PDF"
         />
       </section>
@@ -165,6 +168,18 @@ export default function Compare() {
         </div>
       )}
 
+      {rows && (firstActivity.eventsError || secondActivity.eventsError) && (
+        <div className="mt-4">
+          <ErrorMessage
+            message={(firstActivity.eventsError || secondActivity.eventsError).message}
+            onRetry={() => {
+              if (firstActivity.eventsError) firstActivity.refetchEvents({ cancelRefetch: false });
+              if (secondActivity.eventsError) secondActivity.refetchEvents({ cancelRefetch: false });
+            }}
+          />
+        </div>
+      )}
+
       {rows && (
         <section
           ref={reportRef}
@@ -178,6 +193,10 @@ export default function Compare() {
               account-wide total, when GitHub returns a partial list.
             </p>
           )}
+          <ScoreComparison
+            profiles={[compareQuery.data.first, compareQuery.data.second]}
+            activity={[firstActivity, secondActivity]}
+          />
           <div className="mb-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)] items-center gap-2 text-center sm:gap-4">
             <div />
             <div className="min-w-0">
@@ -217,8 +236,8 @@ export default function Compare() {
               {METRICS.map((metric) => {
                 const leftValue = rows.left[metric.key];
                 const rightValue = rows.right[metric.key];
-                const leftWins = leftValue > rightValue;
-                const rightWins = rightValue > leftValue;
+                const leftWins = leftValue != null && rightValue != null && leftValue > rightValue;
+                const rightWins = leftValue != null && rightValue != null && rightValue > leftValue;
 
                 return (
                   <tr key={metric.key} className="border-b border-github-border/70 last:border-0">
@@ -231,12 +250,12 @@ export default function Compare() {
                     <td
                       className={`px-2 py-3 text-center sm:px-3 ${leftWins ? "font-semibold text-github-success" : ""}`}
                     >
-                      {typeof leftValue === "number" ? formatNumber(leftValue) : leftValue}
+                      {typeof leftValue === "number" ? formatNumber(leftValue) : leftValue ?? "—"}
                     </td>
                     <td
                       className={`px-2 py-3 text-center sm:px-3 ${rightWins ? "font-semibold text-github-success" : ""}`}
                     >
-                      {typeof rightValue === "number" ? formatNumber(rightValue) : rightValue}
+                      {typeof rightValue === "number" ? formatNumber(rightValue) : rightValue ?? "—"}
                     </td>
                   </tr>
                 );

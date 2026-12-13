@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const GITHUB_API_BASE_URL = "https://api.github.com";
+const GITHUB_API_BASE_URL = "/api/github";
 
 export const MAX_REPO_PAGES = 5;
 export const REPOS_PER_PAGE = 100;
@@ -8,15 +8,8 @@ export const MAX_FETCHED_REPOS = MAX_REPO_PAGES * REPOS_PER_PAGE;
 
 const githubClient = axios.create({
   baseURL: GITHUB_API_BASE_URL,
-  headers: {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-  },
-  timeout: 15000,
+  timeout: 16000,
 });
-
-// This browser-only app uses public endpoints without credentials. Never put a
-// GitHub token in Vite env vars: VITE_* values are bundled into client code.
 
 function isCanceled(error) {
   return (
@@ -30,47 +23,31 @@ export function getGithubErrorMessage(error) {
   const status = error?.response?.status;
   const apiMessage = error?.response?.data?.message;
 
-  if (error?.code === "ERR_NETWORK" || error?.message === "Network Error") {
-    return "We could not connect to GitHub. Check your internet connection and try again.";
+  if (status === 404) {
+    return "GitHub could not find that user or public resource. Check the username and try again.";
+  }
+
+  if ((status === 403 || status === 429) &&
+      error.response.headers?.["x-ratelimit-remaining"] === "0") {
+    const reset = Number(error.response.headers["x-ratelimit-reset"]);
+    if (reset > 0) {
+      return `The GitHub API quota is exhausted. It resets at ${new Date(reset * 1000).toLocaleTimeString()}.`;
+    }
+  }
+
+  if (typeof apiMessage === "string" && apiMessage.trim()) return apiMessage;
+
+  if (error?.code === "ERR_NETWORK") {
+    return "The browser could not reach the dashboard API. Check that the frontend and backend are running.";
   }
 
   if (error?.code === "ECONNABORTED") {
-    return "The request to GitHub took too long. Please try again.";
+    return "The dashboard API request timed out. Please try again.";
   }
 
-  if (status === 404) {
-    return "No GitHub user was found with that username. Check the spelling and try again.";
-  }
-
-  if (status === 401) {
-    return "GitHub rejected the request (authentication failed). Public profile data is available without a token; check your network or deployment configuration.";
-  }
-
-  if (status === 403 || status === 429) {
-    const message = typeof apiMessage === "string" ? apiMessage.toLowerCase() : "";
-    const remaining = error?.response?.headers?.["x-ratelimit-remaining"];
-    const isRateLimit =
-      status === 429 ||
-      remaining === "0" ||
-      message.includes("rate limit") ||
-      message.includes("api rate limit");
-
-    if (isRateLimit) {
-      return "GitHub has temporarily limited requests from this network. Wait a few minutes, then try again.";
-    }
-
-    return "GitHub denied this request. The profile may be private or restricted.";
-  }
-
-  if (status >= 500) {
-    return "GitHub is having trouble right now. Please try again in a moment.";
-  }
-
-  if (typeof apiMessage === "string" && apiMessage.trim()) {
-    return "GitHub could not complete this request. Please try again.";
-  }
-
-  return "Something went wrong while loading GitHub data. Please try again.";
+  return status
+    ? `The dashboard API returned HTTP ${status}.`
+    : "The dashboard API request failed. Please try again.";
 }
 
 function throwFormattedError(error) {
@@ -159,7 +136,8 @@ export async function getUserEvents(username, { signal } = {}) {
       }
     );
 
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) throw new Error("GitHub returned an unexpected response for public activity.");
+    return data;
   } catch (error) {
     throwFormattedError(error);
   }
@@ -172,30 +150,6 @@ export async function getRateLimit({ signal } = {}) {
   } catch (error) {
     throwFormattedError(error);
   }
-}
-
-export async function getUserAndRepositories(username, { signal } = {}) {
-  const [user, repositories] = await Promise.all([
-    getUser(username, { signal }),
-    getRepositories(username, { signal }),
-  ]);
-
-  return {
-    user,
-    repositories,
-  };
-}
-
-export async function compareDevelopers(username1, username2, { signal } = {}) {
-  const [first, second] = await Promise.all([
-    getUserAndRepositories(username1, { signal }),
-    getUserAndRepositories(username2, { signal }),
-  ]);
-
-  return {
-    first,
-    second,
-  };
 }
 
 export function isPartialRepositoryList(user, repositories = []) {

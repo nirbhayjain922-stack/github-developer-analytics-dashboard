@@ -10,7 +10,7 @@ import {
 import ErrorMessage from "./ErrorMessage";
 import Loading from "./Loading";
 
-export default function ActivityChart({ activity, isLoading, isError, onRetry }) {
+export default function ActivityChart({ activity, isLoading, isError, error, onRetry }) {
   return (
     <section className="min-w-0 rounded-xl border border-github-border bg-github-card p-4 shadow-card sm:p-6">
       <h2 className="text-lg font-semibold text-white">Public activity</h2>
@@ -28,7 +28,7 @@ export default function ActivityChart({ activity, isLoading, isError, onRetry })
       {isError && (
         <div className="mt-6">
           <ErrorMessage
-            message="Public activity could not be loaded. The events endpoint may be limited or unavailable."
+            message={error?.message || "Public activity could not be loaded."}
             onRetry={onRetry}
           />
         </div>
